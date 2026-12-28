@@ -1,0 +1,82 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'dheerajchukka006@gmail.com' ||
+        request.auth.token.role == 'administrator' ||
+        request.auth.token.role == 'super_administrator' ||
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isImageFile() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|avif)');
+    }
+
+    function isAllowedResourceFile() {
+      return request.resource.contentType.matches('application/pdf') ||
+             request.resource.contentType.matches('image/(jpeg|png|webp|avif)') ||
+             request.resource.contentType.matches('text/plain');
+    }
+
+    // User profile images (owner read/write, max 2MB images only)
+    match /users/{userId}/profile/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isVerified()
+        && request.auth.uid == userId
+        && request.resource.size < 2 * 1024 * 1024
+        && isImageFile();
+      allow delete: if isVerified() && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Course thumbnails (authenticated read, admin write, max 5MB images only)
+    match /courses/{courseId}/thumbnails/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.size < 5 * 1024 * 1024
+        && isImageFile();
+      allow delete: if isAdmin();
+    }
+
+    // Course educational resources & PDFs (signed-in read, admin write, max 15MB)
+    match /courses/{courseId}/resources/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin()
+        && request.resource.size < 15 * 1024 * 1024
+        && isAllowedResourceFile();
+      allow delete: if isAdmin();
+    }
+
+    // Lesson attachments (signed-in read, admin write, max 15MB)
+    match /lessons/{lessonId}/attachments/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin()
+        && request.resource.size < 15 * 1024 * 1024
+        && isAllowedResourceFile();
+      allow delete: if isAdmin();
+    }
+
+    // User certificates PDFs (strictly owner or admin read, admin write)
+    match /certificates/{userId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if isAdmin()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf');
+      allow delete: if isAdmin();
+    }
+  }
+}

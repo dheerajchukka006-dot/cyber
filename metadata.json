@@ -1,0 +1,6 @@
+{
+  "name": "OBSIDIAN — The Digital Intelligence Experience",
+  "description": "A structured, full-stack cybersecurity learning ecosystem featuring guided roadmaps, hands-on authorized labs, timed examinations with server-side grading, certificates, student dashboards, and administrative controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

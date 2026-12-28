@@ -1,0 +1,620 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email == 'dheerajchukka006@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrapAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isValidTimestamp(ts) {
+      return ts is timestamp;
+    }
+    function isValidShortString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+    function isValidNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+    function isValidEmail(val) {
+      return val is string && val.size() >= 3 && val.size() <= 160 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'experienceLevel', 'notificationsEnabled', 'disabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'bio', 'targetCareer', 'experienceLevel', 'notificationsEnabled', 'disabled', 'lastSeenAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isValidNonEmptyString(data.displayName, 100)
+        && (!('photoURL' in data) || isValidShortString(data.photoURL, 512))
+        && (!('bio' in data) || isValidShortString(data.bio, 400))
+        && (!('targetCareer' in data) || isValidShortString(data.targetCareer, 80))
+        && (data.experienceLevel in ['foundation', 'intermediate', 'advanced', 'professional'])
+        && data.notificationsEnabled is bool
+        && data.disabled is bool
+        && (!('lastSeenAt' in data) || isValidTimestamp(data.lastSeenAt))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && (data.role in ['instructor', 'administrator', 'super_administrator'])
+        && isValidNonEmptyString(data.grantedBy, 128)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCustomCourse(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'category', 'difficulty', 'durationHours', 'instructor', 'published', 'authorId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'category', 'difficulty', 'durationHours', 'instructor', 'published', 'authorId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidNonEmptyString(data.title, 140)
+        && isValidNonEmptyString(data.description, 1200)
+        && isValidNonEmptyString(data.category, 80)
+        && (data.difficulty in ['foundation', 'intermediate', 'advanced', 'professional'])
+        && data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 500
+        && isValidNonEmptyString(data.instructor, 100)
+        && data.published is bool
+        && isValidId(data.authorId)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll(['userId', 'courseId', 'courseTitle', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'courseId', 'courseTitle', 'status', 'lastLessonId', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.courseId)
+        && isValidNonEmptyString(data.courseTitle, 140)
+        && (data.status in ['active', 'completed'])
+        && (!('lastLessonId' in data) || isValidShortString(data.lastLessonId, 128))
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLessonProgress(data) {
+      return data.keys().hasAll(['userId', 'courseId', 'lessonId', 'completed', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'courseId', 'lessonId', 'completed', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.courseId)
+        && isValidId(data.lessonId)
+        && data.completed is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'itemType', 'itemId', 'title', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'itemType', 'itemId', 'title', 'createdAt'])
+        && isValidId(data.userId)
+        && (data.itemType in ['course', 'lesson', 'lab', 'path', 'challenge', 'youtube_video', 'youtube_channel'])
+        && isValidId(data.itemId)
+        && isValidNonEmptyString(data.title, 140)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLabProgress(data) {
+      return data.keys().hasAll(['userId', 'labId', 'status', 'completedSteps', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'labId', 'status', 'completedSteps', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.labId)
+        && (data.status in ['in_progress', 'completed'])
+        && data.completedSteps is list
+        && data.completedSteps.size() <= 30
+        && (data.completedSteps.size() == 0 || data.completedSteps[0] is string)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChallengeSubmission(data) {
+      return data.keys().hasAll(['userId', 'challengeId', 'solved', 'pointsAwarded', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'challengeId', 'solved', 'pointsAwarded', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.challengeId)
+        && data.solved is bool
+        && data.pointsAwarded is number && data.pointsAwarded >= 0 && data.pointsAwarded <= 1000
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidExamAttempt(data) {
+      return data.keys().hasAll(['userId', 'examId', 'examTitle', 'status', 'score', 'totalMarks', 'percentage', 'passed', 'verificationHash', 'durationSeconds', 'createdAt', 'submittedAt'])
+        && data.keys().hasOnly(['userId', 'examId', 'examTitle', 'status', 'score', 'totalMarks', 'percentage', 'passed', 'verificationHash', 'durationSeconds', 'createdAt', 'submittedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.examId)
+        && isValidNonEmptyString(data.examTitle, 140)
+        && (data.status in ['in_progress', 'submitted'])
+        && data.score is number && data.score >= 0 && data.score <= 1000
+        && data.totalMarks is number && data.totalMarks > 0 && data.totalMarks <= 1000
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.passed is bool
+        && isValidNonEmptyString(data.verificationHash, 128)
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 21600
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.submittedAt);
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll(['certificateCode', 'userId', 'recipientName', 'examId', 'examTitle', 'percentage', 'verificationHash', 'issuedAt'])
+        && data.keys().hasOnly(['certificateCode', 'userId', 'recipientName', 'examId', 'examTitle', 'percentage', 'verificationHash', 'issuedAt'])
+        && isValidNonEmptyString(data.certificateCode, 64)
+        && data.certificateCode.matches('^[A-Z0-9_\\-]+$')
+        && isValidId(data.userId)
+        && isValidNonEmptyString(data.recipientName, 120)
+        && isValidId(data.examId)
+        && isValidNonEmptyString(data.examTitle, 140)
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && isValidNonEmptyString(data.verificationHash, 128)
+        && isValidTimestamp(data.issuedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'title', 'message', 'kind', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'message', 'kind', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidNonEmptyString(data.title, 120)
+        && isValidNonEmptyString(data.message, 400)
+        && (data.kind in ['milestone', 'exam', 'course', 'system'])
+        && data.read is bool
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'category', 'published', 'authorId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'body', 'category', 'published', 'authorId', 'createdAt', 'updatedAt'])
+        && isValidNonEmptyString(data.title, 140)
+        && isValidNonEmptyString(data.body, 1200)
+        && (data.category in ['general', 'curriculum', 'examination', 'maintenance'])
+        && data.published is bool
+        && isValidId(data.authorId)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorId', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorId', 'actorEmail', 'action', 'target', 'details', 'createdAt'])
+        && isValidId(data.actorId)
+        && isValidEmail(data.actorEmail)
+        && isValidNonEmptyString(data.action, 80)
+        && isValidNonEmptyString(data.target, 140)
+        && isValidNonEmptyString(data.details, 500)
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'topic', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'topic', 'message', 'status', 'createdAt', 'updatedAt'])
+        && isValidNonEmptyString(data.name, 100)
+        && isValidEmail(data.email)
+        && (data.topic in ['admissions', 'curriculum', 'enterprise', 'certification', 'general'])
+        && isValidNonEmptyString(data.message, 1500)
+        && (data.status in ['open', 'resolved'])
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlatformSetting(data) {
+      return data.keys().hasAll(['key', 'siteNotice', 'defaultPassPercentage', 'enrollmentsOpen', 'published', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['key', 'siteNotice', 'defaultPassPercentage', 'enrollmentsOpen', 'published', 'updatedBy', 'updatedAt'])
+        && isValidNonEmptyString(data.key, 64)
+        && isValidShortString(data.siteNotice, 240)
+        && data.defaultPassPercentage is number && data.defaultPassPercentage >= 40 && data.defaultPassPercentage <= 95
+        && data.enrollmentsOpen is bool
+        && data.published is bool
+        && isValidId(data.updatedBy)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidYouTubeUrl(val) {
+      return val is string && val.size() >= 18 && val.size() <= 300
+        && val.matches('^https://(www\\.)?(youtube\\.com|youtu\\.be)/.*');
+    }
+
+    function isValidHttpsImageUrl(val) {
+      return val is string && val.size() <= 512
+        && (val == '' || val.matches('^https://.*'));
+    }
+
+    function isValidYouTubeChannel(data) {
+      return data.keys().hasAll(['id', 'name', 'handle', 'channelUrl', 'logoUrl', 'category', 'categories', 'difficulty', 'description', 'language', 'verified', 'featured', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'handle', 'channelUrl', 'logoUrl', 'category', 'categories', 'difficulty', 'description', 'language', 'verified', 'featured', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidNonEmptyString(data.name, 120)
+        && isValidNonEmptyString(data.handle, 80)
+        && isValidYouTubeUrl(data.channelUrl)
+        && isValidHttpsImageUrl(data.logoUrl)
+        && isValidNonEmptyString(data.category, 80)
+        && data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 6
+        && data.categories[0] is string
+        && (data.difficulty in ['foundation', 'intermediate', 'advanced', 'professional'])
+        && isValidNonEmptyString(data.description, 600)
+        && isValidNonEmptyString(data.language, 40)
+        && data.verified is bool
+        && data.featured is bool
+        && isValidId(data.createdBy)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidYouTubeVideo(data) {
+      return data.keys().hasAll(['id', 'channelId', 'channelName', 'channelUrl', 'channelLogoUrl', 'youtubeVideoId', 'videoUrl', 'thumbnailUrl', 'title', 'description', 'whyUseful', 'category', 'difficulty', 'language', 'topic', 'courseId', 'lessonId', 'linkVerified', 'verifiedAtIso', 'recommended', 'available', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'channelId', 'channelName', 'channelUrl', 'channelLogoUrl', 'youtubeVideoId', 'videoUrl', 'thumbnailUrl', 'title', 'description', 'whyUseful', 'category', 'difficulty', 'language', 'topic', 'courseId', 'lessonId', 'linkVerified', 'verifiedAtIso', 'recommended', 'available', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.channelId)
+        && isValidNonEmptyString(data.channelName, 120)
+        && isValidYouTubeUrl(data.channelUrl)
+        && isValidHttpsImageUrl(data.channelLogoUrl)
+        && data.youtubeVideoId is string && data.youtubeVideoId.matches('^[a-zA-Z0-9_\\-]{11}$')
+        && isValidYouTubeUrl(data.videoUrl)
+        && isValidHttpsImageUrl(data.thumbnailUrl)
+        && isValidNonEmptyString(data.title, 200)
+        && isValidNonEmptyString(data.description, 600)
+        && isValidNonEmptyString(data.whyUseful, 400)
+        && isValidNonEmptyString(data.category, 80)
+        && (data.difficulty in ['foundation', 'intermediate', 'advanced', 'professional'])
+        && isValidNonEmptyString(data.language, 40)
+        && isValidNonEmptyString(data.topic, 100)
+        && isValidShortString(data.courseId, 128)
+        && isValidShortString(data.lessonId, 128)
+        && data.linkVerified is bool
+        && isValidShortString(data.verifiedAtIso, 40)
+        && data.recommended is bool
+        && data.available is bool
+        && isValidId(data.createdBy)
+        && isValidTimestamp(data.createdAt)
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidYouTubeWatchHistory(data) {
+      return data.keys().hasAll(['userId', 'videoId', 'youtubeVideoId', 'title', 'channelName', 'thumbnailUrl', 'watchedAt'])
+        && data.keys().hasOnly(['userId', 'videoId', 'youtubeVideoId', 'title', 'channelName', 'thumbnailUrl', 'watchedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.videoId)
+        && data.youtubeVideoId is string && data.youtubeVideoId.matches('^[a-zA-Z0-9_\\-]{11}$')
+        && isValidNonEmptyString(data.title, 200)
+        && isValidNonEmptyString(data.channelName, 120)
+        && isValidHttpsImageUrl(data.thumbnailUrl)
+        && isValidTimestamp(data.watchedAt);
+    }
+
+    // 1. User Profiles (PII strictly isolated to owner and admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isVerified() && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().disabled == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming()) && (
+        (isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['disabled', 'updatedAt'])) ||
+        (isVerified() && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().disabled == existing().disabled
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio', 'targetCareer', 'experienceLevel', 'notificationsEnabled', 'lastSeenAt', 'updatedAt']))
+      );
+      allow delete: if false;
+    }
+
+    // 2. Administrative Roles (strict RBAC, no self-promotion)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin()
+        && isValidAdminRole(incoming())
+        && incoming().uid == userId
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // 3. Admin-Managed Courses (publicly readable only when published)
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(courseId) && isAdmin()
+        && isValidCustomCourse(incoming())
+        && incoming().id == courseId
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(courseId) && isValidCustomCourse(incoming()) && isAdmin()
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'category', 'difficulty', 'durationHours', 'instructor', 'published', 'updatedAt']);
+      allow delete: if isValidId(courseId) && isAdmin();
+    }
+
+    // 4. Enrollments
+    match /enrollments/{enrollmentId} {
+      allow get: if isValidId(enrollmentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(enrollmentId) && isVerified()
+        && isValidEnrollment(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(enrollmentId) && isValidEnrollment(incoming()) && (
+        (isAdmin() && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
+        (isVerified() && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().courseId == existing().courseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'lastLessonId', 'updatedAt']))
+      );
+      allow delete: if isValidId(enrollmentId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 5. Lesson Progress
+    match /lessonProgress/{progressId} {
+      allow get: if isValidId(progressId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(progressId) && isVerified()
+        && isValidLessonProgress(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(progressId) && isValidLessonProgress(incoming()) && isVerified()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().courseId == existing().courseId
+        && incoming().lessonId == existing().lessonId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']);
+      allow delete: if isValidId(progressId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Bookmarks
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookmarkId) && isVerified()
+        && isValidBookmark(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(bookmarkId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 7. Practice Lab Progress
+    match /labProgress/{labProgressId} {
+      allow get: if isValidId(labProgressId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(labProgressId) && isVerified()
+        && isValidLabProgress(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(labProgressId) && isValidLabProgress(incoming()) && isVerified()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().labId == existing().labId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedSteps', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 8. Challenge Submissions
+    match /challengeSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(submissionId) && isVerified()
+        && isValidChallengeSubmission(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 9. Exam Attempts (terminal state lock after submission)
+    match /examAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(attemptId) && isVerified()
+        && isValidExamAttempt(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().submittedAt == request.time;
+      allow update: if isValidId(attemptId) && isValidExamAttempt(incoming()) && isAdmin()
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    // 10. Certificates (issued after passing verification; immutable)
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(certificateId) && isVerified()
+        && isValidCertificate(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().issuedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    // 11. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(notificationId) && isVerified()
+        && isValidNotification(incoming())
+        && (incoming().userId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId) && isValidNotification(incoming()) && isVerified()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().kind == existing().kind
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 12. Announcements
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(announcementId) && isAdmin()
+        && isValidAnnouncement(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId) && isValidAnnouncement(incoming()) && isAdmin()
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'published', 'updatedAt']);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // 13. Audit Logs (immutable append-only for admins)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin()
+        && isValidAuditLog(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 14. Contact Messages (public dropbox, admin review)
+    match /contactMessages/{messageId} {
+      allow get: if isValidId(messageId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId)
+        && isValidContactMessage(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(messageId) && isValidContactMessage(incoming()) && isAdmin()
+        && incoming().name == existing().name
+        && incoming().email == existing().email
+        && incoming().topic == existing().topic
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(messageId) && isAdmin();
+    }
+
+    // 15. Platform Settings
+    match /platformSettings/{settingId} {
+      allow get: if isValidId(settingId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+      allow create: if isValidId(settingId) && isAdmin()
+        && isValidPlatformSetting(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isValidPlatformSetting(incoming()) && isAdmin()
+        && incoming().key == existing().key
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['siteNotice', 'defaultPassPercentage', 'enrollmentsOpen', 'published', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 16. Verified External YouTube Channels (public read, admin-managed)
+    match /youtubeChannels/{channelId} {
+      allow get: if isValidId(channelId);
+      allow list: if resource.data.verified == true || isAdmin();
+      allow create: if isValidId(channelId) && isAdmin()
+        && isValidYouTubeChannel(incoming())
+        && incoming().id == channelId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(channelId) && isValidYouTubeChannel(incoming()) && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'handle', 'channelUrl', 'logoUrl', 'category', 'categories', 'difficulty', 'description', 'language', 'verified', 'featured', 'updatedAt']);
+      allow delete: if isValidId(channelId) && isAdmin();
+    }
+
+    // 17. Verified External YouTube Videos (public read when available, admin-managed)
+    match /youtubeVideos/{videoId} {
+      allow get: if isValidId(videoId) && (existing().available == true || isAdmin());
+      allow list: if resource.data.available == true || isAdmin();
+      allow create: if isValidId(videoId) && isAdmin()
+        && isValidYouTubeVideo(incoming())
+        && incoming().id == videoId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(videoId) && isValidYouTubeVideo(incoming()) && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['channelId', 'channelName', 'channelUrl', 'channelLogoUrl', 'youtubeVideoId', 'videoUrl', 'thumbnailUrl', 'title', 'description', 'whyUseful', 'category', 'difficulty', 'language', 'topic', 'courseId', 'lessonId', 'linkVerified', 'verifiedAtIso', 'recommended', 'available', 'updatedAt']);
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    // 18. Private Recently Watched YouTube History (strictly owner or admin)
+    match /youtubeWatchHistory/{historyId} {
+      allow get: if isValidId(historyId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(historyId) && isVerified()
+        && isValidYouTubeWatchHistory(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().watchedAt == request.time;
+      allow update: if isValidId(historyId) && isValidYouTubeWatchHistory(incoming()) && isVerified()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().videoId == existing().videoId
+        && incoming().watchedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channelName', 'thumbnailUrl', 'watchedAt']);
+      allow delete: if isValidId(historyId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+  }
+}

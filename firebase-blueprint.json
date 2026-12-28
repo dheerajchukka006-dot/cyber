@@ -1,0 +1,325 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated platform user profile with private contact email restricted to owner and administrators.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "bio": { "type": "string", "maxLength": 400 },
+        "targetCareer": { "type": "string", "maxLength": 80 },
+        "experienceLevel": { "type": "string", "enum": ["foundation", "intermediate", "advanced", "professional"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "experienceLevel", "notificationsEnabled", "disabled", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authoritative role record controlling access to administrative controls.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["instructor", "administrator", "super_administrator"] },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "grantedBy", "createdAt"]
+    },
+    "CustomCourse": {
+      "title": "CustomCourse",
+      "description": "Administrator-created or overridden cybersecurity course record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "category": { "type": "string", "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["foundation", "intermediate", "advanced", "professional"] },
+        "durationHours": { "type": "number" },
+        "instructor": { "type": "string", "maxLength": 100 },
+        "published": { "type": "boolean" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "category", "difficulty", "durationHours", "instructor", "published", "authorId", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Student enrollment record linking a user to a course.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseTitle": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "lastLessonId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseId", "courseTitle", "status", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Per-lesson completion tracking for authenticated students.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "courseId", "lessonId", "completed", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved course, lesson, lab, or resource bookmark.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "itemType": { "type": "string", "enum": ["course", "lesson", "lab", "path", "challenge", "youtube_video", "youtube_channel"] },
+        "itemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "itemId", "title", "createdAt"]
+    },
+    "LabProgress": {
+      "title": "LabProgress",
+      "description": "Authorized practice lab completion and checked step state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "labId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["in_progress", "completed"] },
+        "completedSteps": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "labId", "status", "completedSteps", "createdAt", "updatedAt"]
+    },
+    "ChallengeSubmission": {
+      "title": "ChallengeSubmission",
+      "description": "Verified submission record for defensive cybersecurity challenges.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "challengeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "solved": { "type": "boolean" },
+        "pointsAwarded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "challengeId", "solved", "pointsAwarded", "createdAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "Server-graded examination attempt with immutable submitted outcome.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examTitle": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["in_progress", "submitted"] },
+        "score": { "type": "number" },
+        "totalMarks": { "type": "number" },
+        "percentage": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "verificationHash": { "type": "string", "maxLength": 128 },
+        "durationSeconds": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "examId", "examTitle", "status", "score", "totalMarks", "percentage", "passed", "verificationHash", "durationSeconds", "createdAt", "submittedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Issued completion certificate linked to a passing exam verification hash.",
+      "type": "object",
+      "properties": {
+        "certificateCode": { "type": "string", "maxLength": 64, "pattern": "^[A-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examTitle": { "type": "string", "maxLength": 140 },
+        "percentage": { "type": "number" },
+        "verificationHash": { "type": "string", "maxLength": 128 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateCode", "userId", "recipientName", "examId", "examTitle", "percentage", "verificationHash", "issuedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Personal in-app notification for milestones, exams, and updates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 400 },
+        "kind": { "type": "string", "enum": ["milestone", "exam", "course", "system"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "kind", "read", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Platform-wide administrative announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "body": { "type": "string", "maxLength": 1200 },
+        "category": { "type": "string", "enum": ["general", "curriculum", "examination", "maintenance"] },
+        "published": { "type": "boolean" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "published", "authorId", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable ledger of administrative operations.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 140 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "action", "target", "details", "createdAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Visitor contact inquiry submitted via the public contact form.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "topic": { "type": "string", "enum": ["admissions", "curriculum", "enterprise", "certification", "general"] },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "topic", "message", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformSetting": {
+      "title": "PlatformSetting",
+      "description": "Global platform configuration controlled by administrators.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 64 },
+        "siteNotice": { "type": "string", "maxLength": 240 },
+        "defaultPassPercentage": { "type": "number" },
+        "enrollmentsOpen": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "siteNotice", "defaultPassPercentage", "enrollmentsOpen", "published", "updatedBy", "updatedAt"]
+    },
+    "YouTubeChannel": {
+      "title": "YouTubeChannel",
+      "description": "Verified external YouTube cybersecurity channel reference curated by administrators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "handle": { "type": "string", "maxLength": 80 },
+        "channelUrl": { "type": "string", "maxLength": 300 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "category": { "type": "string", "maxLength": 80 },
+        "categories": { "type": "array" },
+        "difficulty": { "type": "string", "enum": ["foundation", "intermediate", "advanced", "professional"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "language": { "type": "string", "maxLength": 40 },
+        "verified": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "handle", "channelUrl", "logoUrl", "category", "categories", "difficulty", "description", "language", "verified", "featured", "createdBy", "createdAt", "updatedAt"]
+    },
+    "YouTubeVideo": {
+      "title": "YouTubeVideo",
+      "description": "Verified external YouTube video reference mapped to OBSIDIAN courses and lessons.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "channelUrl": { "type": "string", "maxLength": 300 },
+        "channelLogoUrl": { "type": "string", "maxLength": 512 },
+        "youtubeVideoId": { "type": "string", "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]{11}$" },
+        "videoUrl": { "type": "string", "maxLength": 300 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 600 },
+        "whyUseful": { "type": "string", "maxLength": 400 },
+        "category": { "type": "string", "maxLength": 80 },
+        "difficulty": { "type": "string", "enum": ["foundation", "intermediate", "advanced", "professional"] },
+        "language": { "type": "string", "maxLength": 40 },
+        "topic": { "type": "string", "maxLength": 100 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "linkVerified": { "type": "boolean" },
+        "verifiedAtIso": { "type": "string", "maxLength": 40 },
+        "recommended": { "type": "boolean" },
+        "available": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channelId", "channelName", "channelUrl", "channelLogoUrl", "youtubeVideoId", "videoUrl", "thumbnailUrl", "title", "description", "whyUseful", "category", "difficulty", "language", "topic", "courseId", "lessonId", "linkVerified", "verifiedAtIso", "recommended", "available", "createdBy", "createdAt", "updatedAt"]
+    },
+    "YouTubeWatchHistory": {
+      "title": "YouTubeWatchHistory",
+      "description": "Private recently watched external YouTube videos per authenticated learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "videoId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "youtubeVideoId": { "type": "string", "maxLength": 16, "pattern": "^[a-zA-Z0-9_\\-]{11}$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "channelName": { "type": "string", "maxLength": 120 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "watchedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "videoId", "youtubeVideoId", "title", "channelName", "thumbnailUrl", "watchedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Private authenticated user profiles." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRole" }, "description": "Authoritative administrative role records." },
+    "/courses/{courseId}": { "schema": { "$ref": "#/entities/CustomCourse" }, "description": "Administrator-managed course entries." },
+    "/enrollments/{enrollmentId}": { "schema": { "$ref": "#/entities/Enrollment" }, "description": "Student course enrollments." },
+    "/lessonProgress/{progressId}": { "schema": { "$ref": "#/entities/LessonProgress" }, "description": "Per-lesson completion records." },
+    "/bookmarks/{bookmarkId}": { "schema": { "$ref": "#/entities/Bookmark" }, "description": "User saved bookmarks." },
+    "/labProgress/{labProgressId}": { "schema": { "$ref": "#/entities/LabProgress" }, "description": "Authorized practice lab progress." },
+    "/challengeSubmissions/{submissionId}": { "schema": { "$ref": "#/entities/ChallengeSubmission" }, "description": "Challenge completion submissions." },
+    "/examAttempts/{attemptId}": { "schema": { "$ref": "#/entities/ExamAttempt" }, "description": "Submitted examination attempts and scores." },
+    "/certificates/{certificateId}": { "schema": { "$ref": "#/entities/Certificate" }, "description": "Issued completion certificates." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Per-user in-app notifications." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Platform-wide announcements." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable admin audit log." },
+    "/contactMessages/{messageId}": { "schema": { "$ref": "#/entities/ContactMessage" }, "description": "Public contact inquiries." },
+    "/platformSettings/{settingId}": { "schema": { "$ref": "#/entities/PlatformSetting" }, "description": "Global platform configuration." },
+    "/youtubeChannels/{channelId}": { "schema": { "$ref": "#/entities/YouTubeChannel" }, "description": "Verified external YouTube cybersecurity channel references." },
+    "/youtubeVideos/{videoId}": { "schema": { "$ref": "#/entities/YouTubeVideo" }, "description": "Verified external YouTube video references linked to courses and lessons." },
+    "/youtubeWatchHistory/{historyId}": { "schema": { "$ref": "#/entities/YouTubeWatchHistory" }, "description": "Private recently watched YouTube references per student." }
+  }
+}
