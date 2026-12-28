@@ -41,7 +41,8 @@ import {
 } from './server/security.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const isProduction = process.env.NODE_ENV === 'production';
+const isProduction =
+  process.env.NODE_ENV === 'production' || path.basename(__dirname) === 'dist';
 const PORT = Number(process.env.PORT || 3000);
 
 // Track consumed exam session nonces to prevent duplicate final submissions
@@ -529,6 +530,20 @@ async function start(): Promise<void> {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     const resolvedDist = fs.existsSync(distDir) ? distDir : __dirname;
+    app.use((req, res, next) => {
+      let normalized: string;
+      try {
+        normalized = path.posix.normalize(decodeURIComponent(req.path)).toLowerCase();
+      } catch {
+        res.status(400).end();
+        return;
+      }
+      if (normalized === '/server.mjs' || normalized === '/server.mjs.map') {
+        res.status(404).end();
+        return;
+      }
+      next();
+    });
     app.use(express.static(resolvedDist, { maxAge: '1h' }));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(resolvedDist, 'index.html'));
